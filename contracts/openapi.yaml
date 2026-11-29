@@ -999,6 +999,245 @@ components:
               exchangeRate: { type: number, nullable: true }
               convertedAmount: { type: number, nullable: true }
               notes: { type: string, nullable: true }
+    DividendSectionStatus:
+      type: string
+      description: >-
+        Availability of one dividend-research section. `partial` means some
+        fields are present and others are not; `unavailable` means the section
+        has no data; `not_applicable` means it does not apply to this instrument
+        (e.g. a non-payer's dividend policy).
+      enum: [available, partial, unavailable, not_applicable]
+    DividendProvenance:
+      type: object
+      description: >-
+        Where a value came from and when. `asOf` is the data date, `fetchedAt`
+        the retrieval time, `reviewedAt` the authored review time; all are
+        explicit so staleness is measured, never promised.
+      properties:
+        sourceUrl: { type: string, nullable: true }
+        sourceLabel: { type: string, nullable: true }
+        methodologyVersion: { type: string, nullable: true }
+        asOf: { type: string, format: date-time, nullable: true }
+        fetchedAt: { type: string, format: date-time, nullable: true }
+        reviewedAt: { type: string, format: date-time, nullable: true }
+    DividendReview:
+      type: object
+      description: >-
+        An immutable, authored review. `id` is stable so a new filing never
+        silently rewrites it. Section prose is per-locale; a missing locale is
+        null (explicitly unavailable), never a fallback to the other language.
+      required: [id]
+      properties:
+        id: { type: string }
+        date: { type: string, format: date }
+        author: { type: string }
+        methodology: { type: string }
+        basis: { type: string, enum: [TTM, forward] }
+        methodologyVersion: { type: string }
+        sections:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              en: { type: string, nullable: true }
+              pl: { type: string, nullable: true }
+              sourceUrl: { type: string, nullable: true }
+    DividendCoverage:
+      type: object
+      description: Period, currency and FX basis a dataset is expressed in.
+      properties:
+        period: { type: string, nullable: true }
+        currency: { type: string, nullable: true }
+        currencySource: { $ref: '#/components/schemas/CurrencySource' }
+        fxAsOf: { type: string, format: date-time, nullable: true }
+        fromYear: { type: integer, nullable: true }
+        toYear: { type: integer, nullable: true }
+        incompleteYear: { type: integer, nullable: true }
+    DividendChartSeries:
+      type: object
+      required: [key, unit, data]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        unit: { type: string, enum: [money, percent, count] }
+        data:
+          type: array
+          items: { type: number, nullable: true }
+    DividendChart:
+      type: object
+      required: [id, categories, series]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        unit: { type: string, enum: [money, percent, count] }
+        categories:
+          type: array
+          items: { type: string }
+        series:
+          type: array
+          items: { $ref: '#/components/schemas/DividendChartSeries' }
+        note: { type: string, nullable: true }
+    DividendKeyFigure:
+      type: object
+      required: [label, status]
+      properties:
+        label: { type: string }
+        value: { type: number, nullable: true }
+        unit: { type: string, nullable: true }
+        status: { $ref: '#/components/schemas/DividendSectionStatus' }
+    DividendValuationEvidence:
+      type: object
+      description: >-
+        Analyst fair value, market price and multiples, kept separate from the
+        authored safety/quality signal so an Overvalued conclusion and an
+        Undervalued Weiss signal never overwrite each other.
+      properties:
+        analystFairValue: { type: number, nullable: true }
+        price: { type: number, nullable: true }
+        currency: { type: string, nullable: true }
+        pe: { type: number, nullable: true }
+        forwardPe: { type: number, nullable: true }
+        priceFcf: { type: number, nullable: true }
+        chowder: { type: number, nullable: true }
+        conclusion: { type: string, nullable: true }
+        safetyRating: { type: string, nullable: true }
+        safetyExplanation: { type: string, nullable: true }
+        qualityScore:
+          type: object
+          nullable: true
+          properties:
+            overall: { type: number, nullable: true }
+            components:
+              type: array
+              items:
+                type: object
+                properties:
+                  label: { type: string }
+                  value: { type: number }
+    DividendResearchData:
+      type: object
+      description: >-
+        The dividend-research card for one listing. `synthetic` is true only
+        when the mock serves original virtual data; a production response never
+        sets it. A missing review is an absent `review`, not a fabricated one.
+      required: [symbol]
+      properties:
+        symbol: { type: string }
+        listing: { type: string, nullable: true }
+        synthetic: { type: boolean }
+        sections:
+          type: array
+          items:
+            type: object
+            required: [key, status]
+            properties:
+              key: { type: string }
+              status: { $ref: '#/components/schemas/DividendSectionStatus' }
+        review: { $ref: '#/components/schemas/DividendReview' }
+        coverage: { $ref: '#/components/schemas/DividendCoverage' }
+        keyFigures:
+          type: array
+          items: { $ref: '#/components/schemas/DividendKeyFigure' }
+        charts:
+          type: array
+          items: { $ref: '#/components/schemas/DividendChart' }
+        valuation: { $ref: '#/components/schemas/DividendValuationEvidence' }
+        provenance: { $ref: '#/components/schemas/DividendProvenance' }
+    DividendResearchAnalysisItem:
+      type: object
+      required: [id, date, kind, title]
+      properties:
+        id: { type: string }
+        date: { type: string, format: date }
+        kind: { type: string, enum: [update, deep-dive, mention, note] }
+        title: { type: string }
+        sourceUrl: { type: string, nullable: true }
+        reviewVersion: { type: string, nullable: true }
+    DividendResearchAnalysisPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/DividendResearchAnalysisItem' }
+        nextCursor: { type: string, nullable: true }
+        total: { type: integer, nullable: true }
+    DividendForecastYear:
+      type: object
+      required: [year, source]
+      properties:
+        year: { type: integer }
+        source: { type: string, enum: [actual, analyst, model, user-override] }
+        revenue: { type: number, nullable: true }
+        netIncome: { type: number, nullable: true }
+        eps: { type: number, nullable: true }
+        margin: { type: number, nullable: true }
+    DividendMultiplePreset:
+      type: object
+      description: >-
+        A source-labelled min/max multiple preset. `consensus` is never
+        invented: when no consensus exists the preset is absent.
+      required: [source]
+      properties:
+        source: { type: string, enum: [historical, consensus, custom] }
+        label: { type: string }
+        min: { type: number, nullable: true }
+        max: { type: number, nullable: true }
+        asOf: { type: string, format: date-time, nullable: true }
+    DividendValuationRequest:
+      type: object
+      description: >-
+        A read-only, ephemeral scenario request. The five models are distinct:
+        cash-flow DCF, DDM, discounted-earnings proxy, earnings P/E and revenue
+        P/S. `basis` is TTM, forward or revenue. No persistence.
+      required: [model, basis, scenario]
+      properties:
+        model: { type: string, enum: [dcf, ddm, earnings, pe, ps] }
+        basis: { type: string, enum: [TTM, forward, revenue] }
+        scenario: { type: string, enum: [optimistic, base, pessimistic] }
+        perShareBaseline: { type: number }
+        horizon: { type: integer }
+        stageGrowth: { type: number }
+        discountRate: { type: number }
+        terminalMode: { type: string, enum: [multiple, growth] }
+        terminalMultiple: { type: number, nullable: true }
+        terminalGrowth: { type: number, nullable: true }
+        presets:
+          type: array
+          items: { $ref: '#/components/schemas/DividendMultiplePreset' }
+        forecast:
+          type: array
+          items: { $ref: '#/components/schemas/DividendForecastYear' }
+    DividendValuationResult:
+      type: object
+      description: >-
+        The independent model output. `upside` uses (value − price)/price and
+        `marginOfSafety` uses (value − price)/value — different denominators,
+        never interchanged. `cagr` is model price appreciation, not a
+        dividend-inclusive total return.
+      required: [model, scenario]
+      properties:
+        model: { type: string, enum: [dcf, ddm, earnings, pe, ps] }
+        scenario: { type: string, enum: [optimistic, base, pessimistic] }
+        price: { type: number, nullable: true }
+        cagr: { type: number, nullable: true }
+        upside: { type: number, nullable: true }
+        marginOfSafety: { type: number, nullable: true }
+        presentValue: { type: number, nullable: true }
+        terminalValue: { type: number, nullable: true }
+        perShare: { type: number, nullable: true }
+        shareCount: { type: number, nullable: true }
+        components:
+          type: array
+          items:
+            type: object
+            properties:
+              label: { type: string }
+              value: { type: number, nullable: true }
+        errors:
+          type: array
+          items: { type: string }
+        provenance: { $ref: '#/components/schemas/DividendProvenance' }
     CalendarData:
       type: object
       properties:
@@ -4315,6 +4554,80 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DividendsData' }
+  /instruments/{symbol}/dividend-research:
+    parameters:
+      - $ref: '#/components/parameters/symbol'
+    get:
+      tags: [Instruments]
+      summary: Dividend research card (review-aware)
+      operationId: getDividendResearch
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: years
+          in: query
+          schema: { type: integer, enum: [5, 10, 15, 20], default: 5 }
+        - name: reviewId
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Dividend research card
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DividendResearchData' }
+  /instruments/{symbol}/dividend-research/analysis:
+    parameters:
+      - $ref: '#/components/parameters/symbol'
+    get:
+      tags: [Instruments]
+      summary: Dividend research analysis archive (cursor paginated)
+      operationId: getDividendResearchAnalysis
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: string, enum: [update, deep-dive, mention, note] }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Analysis archive page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DividendResearchAnalysisPage' }
+  /instruments/{symbol}/dividend-research/valuation:
+    parameters:
+      - $ref: '#/components/parameters/symbol'
+    post:
+      tags: [Instruments]
+      summary: Original DCF/DDM/earnings/P-E/P-S scenario result (ephemeral)
+      operationId: calculateDividendValuation
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DividendValuationRequest' }
+      responses:
+        '200':
+          description: Scenario result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DividendValuationResult' }
+        '422':
+          description: Invalid scenario assumptions (e.g. r <= g, min > max)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  errors:
+                    type: array
+                    items: { type: string }
   /instruments/{symbol}/calendar:
     parameters:
       - $ref: '#/components/parameters/symbol'
