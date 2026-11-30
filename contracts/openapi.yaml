@@ -3449,9 +3449,20 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+        description: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
-        items: { type: array, items: { type: object } }
+        items: { type: array, items: { $ref: '#/components/schemas/WatchlistItem' } }
+    WatchlistItem:
+      type: object
+      required: [id, symbol, addedAt, labels]
+      properties:
+        id: { type: string, format: uuid }
+        symbol: { type: string, description: "Canonical form: upper-case, `.US` suffix stripped." }
+        name: { type: string, nullable: true }
+        assetType: { type: string, nullable: true }
+        addedAt: { type: string, format: date-time }
+        labels: { type: array, items: { $ref: '#/components/schemas/Label' } }
 
     # ─── Copilot ───────────────────────────────────────────────
     ConversationsResponse:
@@ -6112,6 +6123,25 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Watchlist' }
+    patch:
+      tags: [Watchlists]
+      summary: Rename or describe a watchlist
+      operationId: updateWatchlist
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Watchlist' }
     delete:
       tags: [Watchlists]
       summary: Delete watchlist
@@ -6146,6 +6176,26 @@ paths:
       responses:
         '200':
           description: Removed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Watchlist' }
+  /watchlists/{id}/items/{symbol}/labels:
+    parameters:
+      - $ref: '#/components/parameters/watchlistId'
+      - $ref: '#/components/parameters/symbol'
+    put:
+      tags: [Watchlists]
+      summary: Set labels on a watchlist item (replace semantics)
+      operationId: replaceWatchlistItemLabels
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetLabelsRequest' }
+      responses:
+        '200':
+          description: Labels set
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Watchlist' }
