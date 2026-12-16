@@ -3443,6 +3443,88 @@ components:
         updatedTransactions: { type: integer }
         affectedPortfolios: { type: integer }
 
+    # ─── Recalculation status (pfire-docs #312) ────────────────
+    RecalcStatus:
+      type: object
+      required: [generatedAt, runner, portfolios]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        runner: { $ref: '#/components/schemas/RecalcStatusRunner' }
+        portfolios:
+          type: array
+          items: { $ref: '#/components/schemas/RecalcStatusPortfolio' }
+    RecalcStatusRunner:
+      type: object
+      description: >-
+        The wallets backfill runner's in-process state: at most ONE pass runs
+        cluster-wide (the 2026-09-19 postgres CPU-saturation fix), the rest
+        wait FIFO. `gracePending` are portfolios whose mutation coalescing
+        grace timer has not fired yet — they are queued nowhere and active
+        nowhere, which is exactly the window the persisted backfill status
+        still reads 'complete' for. Wallets runs replicas=1, so this snapshot
+        is the whole truth; the persisted status lags the enqueue by design
+        and must never be presented as queue truth on its own.
+      required: [active, queued, gracePending]
+      properties:
+        active:
+          type: object
+          nullable: true
+          required: [portfolioId, startedAt]
+          properties:
+            portfolioId: { type: string, format: uuid }
+            startedAt: { type: string, format: date-time }
+        queued:
+          type: array
+          items: { $ref: '#/components/schemas/RecalcStatusQueuedTask' }
+        gracePending:
+          type: array
+          description: Portfolio ids whose recalc grace timer is still pending.
+          items: { type: string, format: uuid }
+    RecalcStatusQueuedTask:
+      type: object
+      required: [portfolioId, enqueuedAt]
+      properties:
+        portfolioId: { type: string, format: uuid }
+        enqueuedAt: { type: string, format: date-time }
+    RecalcStatusPortfolio:
+      type: object
+      required: [portfolioId, name, backfill, charting]
+      properties:
+        portfolioId: { type: string, format: uuid }
+        name: { type: string }
+        backfill:
+          description: >-
+            Persisted portfolio_backfill_metadata row; null when the portfolio
+            has no row yet. Status is written at PASS START, not at enqueue —
+            see RecalcStatusRunner.
+          oneOf:
+            - $ref: '#/components/schemas/RecalcStatusBackfill'
+          nullable: true
+        charting:
+          description: >-
+            Persisted chart_projection_state row; null when the portfolio has
+            never been projected. `dirtyFrom` is the earliest date whose chart
+            facts are stale.
+          oneOf:
+            - $ref: '#/components/schemas/RecalcStatusCharting'
+          nullable: true
+    RecalcStatusBackfill:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [pending, complete, failed] }
+        startedAt: { type: string, format: date-time, nullable: true }
+        completedAt: { type: string, format: date-time, nullable: true }
+        errorMessage: { type: string, nullable: true }
+    RecalcStatusCharting:
+      type: object
+      required: [status, version, updatedAt]
+      properties:
+        status: { type: string, enum: [pending, complete, failed, stale] }
+        dirtyFrom: { type: string, format: date, nullable: true }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+
     # ─── Watchlists ────────────────────────────────────────────
     Watchlist:
       type: object
@@ -6831,6 +6913,31 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApplySplitResponse' }
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /internal/recalc-status:
+    get:
+      tags: [Internal]
+      summary: Recalculation queue state and per-portfolio backfill/charting status
+      operationId: getRecalcStatus
+      description: >-
+        No auth — reachable only inside the cluster. Serves the in-process
+        runner snapshot (the one active pass, the FIFO queue, the portfolios
+        whose mutation-coalescing grace timer has not fired yet) joined with
+        each portfolio's persisted backfill metadata and charting projection
+        state. Wallets runs replicas=1, so the in-process snapshot is the
+        whole truth for queued/running; the persisted backfill status is
+        written at pass start and lags the enqueue by design, so it must not
+        be presented as queue truth on its own.
+      responses:
+        '200':
+          description: Recalculation status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecalcStatus' }
         '500':
           description: Internal error
           content:
