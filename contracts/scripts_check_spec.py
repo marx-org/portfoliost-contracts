@@ -309,8 +309,28 @@ for name, expected in derivative_fields.items():
         print(f"Position.{name} must declare enum {sorted(expected['enum'])}", file=sys.stderr)
         sys.exit(1)
 
+# 7. PortfolioRiskMetrics withholds: every field is nullable. A window that
+#    cannot be measured — no capital, too little history — reports null plus a
+#    withheld reason, never a fabricated 0. "0 Sharpe / 0 drawdown / 0 % period
+#    return" reads as "this portfolio has zero risk" rather than "nothing can
+#    be measured" (portfoliost-contracts#73), so no field on this schema may be
+#    declared non-nullable.
+risk_props = schemas.get("PortfolioRiskMetrics", {}).get("properties", {})
+if not risk_props:
+    print("PortfolioRiskMetrics has no properties", file=sys.stderr)
+    sys.exit(1)
+for name, prop in risk_props.items():
+    if not prop.get("nullable"):
+        print(
+            f"PortfolioRiskMetrics.{name} must be nullable: an unmeasurable "
+            "window reports null + a withheld reason, not 0",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
 print(
     "openapi.yaml OK: parses, no duplicate keys, §68/§70 fields present, "
     "TRANSFER_OUT/TRANSFER_IN declared, virtual-portfolio surface declared, "
-    "position lifecycle/membership and derivative metadata documented"
+    "position lifecycle/membership and derivative metadata documented, "
+    "PortfolioRiskMetrics fully nullable"
 )
