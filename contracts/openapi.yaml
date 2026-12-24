@@ -2284,6 +2284,33 @@ components:
         afterHoursChangePercent: { type: number, nullable: true }
         metrics: { type: object, additionalProperties: true }
         displayCurrency: { type: string }
+        # #81 — the converted* amounts wallets `positionWire` has always served
+        # (§48.6e B2 / wallets D21b): every one is denominated in
+        # `displayCurrency` — the OWNING portfolio's base currency — converted
+        # from the instrument-native field it mirrors. Null when the
+        # instrument↔base pair has no resolvable FX rate: an unknown amount is
+        # null, never the raw native magnitude (§66.2). Optional because the
+        # schema must not force a denomination claim on rows that predate it.
+        convertedAverageCostBasis:
+          type: number
+          nullable: true
+          description: averageCostBasis converted into displayCurrency (the owning portfolio's base currency); null when no rate resolves.
+        convertedTotalCostBasis:
+          type: number
+          nullable: true
+          description: totalCostBasis converted into displayCurrency (the owning portfolio's base currency); null when no rate resolves.
+        convertedCurrentPrice:
+          type: number
+          nullable: true
+          description: currentPrice converted into displayCurrency (the owning portfolio's base currency); null when no rate resolves.
+        convertedMarketValue:
+          type: number
+          nullable: true
+          description: marketValue converted into displayCurrency (the owning portfolio's base currency); null when no rate resolves.
+        convertedUnrealizedGainLoss:
+          type: number
+          nullable: true
+          description: unrealizedGainLoss converted into displayCurrency (the owning portfolio's base currency); null when no rate resolves.
         # §83.5 — the owning portfolio's name, for the all-portfolios list only.
         # Nullable (not absent-from-schema) so `/portfolios/{id}/positions` keeps
         # satisfying `Position` unchanged: a per-portfolio page does not need to
